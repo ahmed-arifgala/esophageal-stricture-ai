@@ -5,7 +5,7 @@ Import into notebooks with:
     from preprocessing import (
         crop_frame, octagon_mask, mean_normalized_red, compute_mnr_series,
         select_segments, run_out_of_body_detector_pipeline,
-        laplacian_on_kept, blur_gate, frame_step, main
+        laplacian_on_kept, blur_gate, frame_step
     )
 
 Frame-selection pipeline (all decisions + reasoning in Decision_Log.md, Decisions 3-11):
@@ -644,43 +644,4 @@ def blur_gate(oob_result, mask=None, drop_pct=BLUR_DROP_PCT):
         "threshold": threshold,
         "n_in": int(valid.sum()),
         "n_out": int(len(passing)),
-    }
-
-
-
-# ---------------------------------------------------------------------------
-# Main: full preprocessing for one video
-# ---------------------------------------------------------------------------
-
-def main(video_path, plot=False):
-    """
-    Run the whole preprocessing pipeline on one video:
-
-        1. run_out_of_body_detector_pipeline   out-of-body detection (Decisions 3-11)
-        2. octagon_mask                        creates a mask for octagon black region
-        3. blur_gate                           drop the blurriest 20% of kept frames (Decisions 12-13)
-
-    plot=True shows the out-of-body detector's plots.
-    Returns a dict: video_path, out_of_body (detector result), blur (blur_gate result),
-    frames (frame numbers that passed every stage, sorted) -- or None if the video
-    could not be read.
-    """
-    # 1. out-of-body detection
-    oob = run_out_of_body_detector_pipeline(video_path, plot=plot)
-    if oob is None:
-        print(f"Could not read video: {video_path}")
-        return None
-
-    # 2. creates a mask for black region on all four corners of frame
-    mask = octagon_mask()
-
-    # 3. blur gate on the kept frames
-    blur = blur_gate(oob, mask)
-    print(f"\nBlur gate: {blur['n_in']} scored, {blur['n_out']} pass "
-          f"(dropped {blur['n_in'] - blur['n_out']} below score {blur['threshold']:.1f})")
-
-    return {
-        "video_path": video_path,
-        "out_of_body": oob,
-        "blur": blur,
     }
