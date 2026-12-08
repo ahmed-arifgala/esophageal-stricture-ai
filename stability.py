@@ -7,7 +7,11 @@ are in Decision_Log.md:
     Decision 14  every video analysed at 25 fps timing, original frame numbers kept
     Decision 15  dHash computed on the inner rectangle (x 213-1136, full height)
     Decision 16  64-bit dHash, Hamming distance to the run's anchor frame
-    Decision 17  dHash (not SSIM) for building runs; T = 12, L = 6
+    Decision 17  dHash (not SSIM) for building runs
+    Decision 19  runs are built on all kept frames, before any blurry frame is removed
+    Decision 20  T = 12 bits, L = 6 analysed frames
+
+The blur rule for runs and the fallbacks (Decisions 18, 21, 22) are in non_blur_runs.py.
 
 Import into notebooks / the pipeline with:
     from stability import (
@@ -17,10 +21,10 @@ Import into notebooks / the pipeline with:
     )
 
 Typical use:
-    from preprocessing import main
+    from preprocessing import run_out_of_body_detector_pipeline
     from stability import run_stability
-    r = main(video_path)                          # out-of-body + blur gate
-    sr = run_stability(r["out_of_body"])          # stable runs on the kept frames
+    oob = run_out_of_body_detector_pipeline(video_path)
+    sr = run_stability(oob)                       # stable runs on the kept frames
 
 Every frame number in this module is an ORIGINAL frame number of the video file
 (Decision 14). Kept segments are read through their `frames` field, never start/end.
@@ -36,9 +40,8 @@ from preprocessing import crop_frame, MASK_TOP_X
 # ---------------------------------------------------------------------------
 # Finalized parameters (see Decision_Log.md)
 # ---------------------------------------------------------------------------
-T_BITS = 12        # max Hamming distance (bits of 64) to the run's anchor (Decision 17)
-L_FRAMES = 6       # min run length in analysed frames = 0.24 s at 25 fps timing (Decision 17)
-
+T_BITS = 12        # max Hamming distance (bits of 64) to the run's anchor (Decision 20)
+L_FRAMES = 6       # min run length in analysed frames = 0.24 s at 25 fps timing (Decision 20)
 
 # ---------------------------------------------------------------------------
 # dHash (Decisions 15-16)
@@ -181,13 +184,17 @@ def stable_runs(oob_result, hashes, T=T_BITS, L=L_FRAMES):
 
 def run_stability(oob_result, T=T_BITS, L=L_FRAMES):
     """Stability stage for one video: hash every kept frame, then build the stable runs.
-    Takes the out-of-body result (main(...)["out_of_body"]) and returns the stable_runs dict.
+    Takes the out-of-body result and returns the stable_runs dict, plus:
+        hashes   {original frame number: hash (int)} of every kept frame -- kept so that
+                 runs can be rebuilt with other T / L (stability ladder, Decision 22)
+                 without reading the video again
     Returns None if nothing was kept."""
     if oob_result is None or not oob_result["kept"]:
         print("Stability: no kept frames -- no runs.")
         return None
     hashes = hash_kept_frames(oob_result)
     sr = stable_runs(oob_result, hashes, T=T, L=L)
+    sr["hashes"] = hashes
     n = len(sr["frames"]); n_in = sum(r["length"] for r in sr["runs"])
     print(f"Stability (dHash, T={T} bits, L={L} frames): {len(sr['runs'])} runs, "
           f"{n_in} of {n} kept frames in runs ({100 * n_in / n:.0f}%)")
