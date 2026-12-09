@@ -97,9 +97,10 @@ def hash_kept_frames(oob_result):
             break
         if i in wanted:
             ret, frame = cap.retrieve()
-            if not ret:
-                break
-            hashes[i] = dhash64(frame)
+            if ret:
+                hashes[i] = dhash64(frame)
+            else:                                 # skip only this frame, keep reading the rest
+                print(f"  warning: kept frame {i} could not be decoded -- no hash")
         i += 1
     cap.release()
 
@@ -160,6 +161,10 @@ def stable_runs(oob_result, hashes, T=T_BITS, L=L_FRAMES):
         seg = (s["first_frame"], s["last_frame"])
         anchor, candidate, prev = None, [], None
         for f in s["frames"]:
+            if f not in hashes:                   # frame could not be read: treat it as a break,
+                close(candidate, anchor, seg)     # so no run bridges the gap (Decision 19)
+                anchor, candidate, prev = None, [], None
+                continue
             if anchor is not None:
                 d = hamming(hashes[f], hashes[anchor])
                 if d > T:
